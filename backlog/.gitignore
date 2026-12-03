@@ -12,4 +12,5 @@ __pycache__/
 secrets/
 .env
 *.pem
-.venv*/
+.venv*/test_run/
+test_folders.csv
