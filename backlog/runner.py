@@ -105,6 +105,27 @@ def build_command(row: dict, args, repo: Path) -> list[str]:
     return cmd
 
 
+def camera_name(folder_name: str) -> str:
+    """'2020_04_30_Marshtrail' or '2022_11_09_Marshtrail_missing_pics' -> 'Marshtrail'.
+    The pipeline expects to start at a site folder; started at a deployment folder it puts
+    the photo file name in camera_location, so the runner sets it from the folder name."""
+    rest = re.sub(r"^\d{4}_\d{2}_\d{2}_", "", folder_name)
+    return rest.split("_")[0] or folder_name
+
+
+def write_named_copy(src: Path, dest: Path, camera: str) -> None:
+    with src.open(newline="", encoding="utf-8", errors="replace") as f:
+        reader = csv.DictReader(f)
+        fields, rows = reader.fieldnames or [], list(reader)
+    if "camera_location" in fields:
+        for r in rows:
+            r["camera_location"] = camera
+    with dest.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+
+
 def expected_count(row: dict):
     value = str(row.get("expected", "")).strip()
     return int(value) if value.isdigit() else None
@@ -168,10 +189,11 @@ def collect_outputs(row: dict, repo: Path, out_root: Path, args, log) -> None:
     else:
         row["check"] = "ok"
 
-    # a copy of the main results file, named for the folder so it is not merged with others
+    # a copy of the main results file, named for the folder so it is not merged with others,
+    # with camera_location set to the site
     final = dest / "by_location" / "final_results.csv"
     if final.exists():
-        shutil.copy2(final, dest / f"{safe_name(row['name'])}{STATUS_SUFFIX}.csv")
+        write_named_copy(final, dest / f"{safe_name(row['name'])}{STATUS_SUFFIX}.csv", camera_name(row["name"]))
 
 
 def process(row: dict, args, repo: Path, state_path: Path, rows: list[dict], log) -> None:

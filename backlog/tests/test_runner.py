@@ -83,7 +83,8 @@ FAKE_FULL = textwrap.dedent('''
        {"filepath": paths[1], "final_label": "blank", "is_human": "0", "is_blank": "1", "needs_review": "0"},
        {"filepath": paths[2], "final_label": "coyote", "is_human": "0", "is_blank": "0", "needs_review": "0"}],
       ["filepath", "final_label", "is_human", "is_blank", "needs_review"])
-    w(out / "by_location" / "final_results.csv", [{"Image#": "IMG_0002"}], ["Image#"])
+    w(out / "by_location" / "final_results.csv", [{"Image#": "IMG_0002", "camera_location": "IMG_0002.JPG"}],
+      ["Image#", "camera_location"])
     w(out / "by_location" / "excluded_non_animal.csv", [{"Image#": "IMG_0000"}, {"Image#": "IMG_0001"}], ["Image#"])
 ''')
 
@@ -102,7 +103,8 @@ def test_named_copy_and_drive_limits(tmp_path):
     assert rows["Site_2024_01_01_Site"]["check"] == "ok"
     assert rows["Site_2024_02_01_Site"]["check"] == "MISSING 3/5 downloaded"   # fewer downloaded than indexed
     folder_out = tmp_path / "work" / "outputs" / "Site_2024_01_01_Site"
-    assert (folder_out / "Site_2024_01_01_Site_NEEDS_REVIEW.csv").exists()
+    named = list(csv.DictReader(open(folder_out / "Site_2024_01_01_Site_NEEDS_REVIEW.csv")))
+    assert [r["camera_location"] for r in named] == ["Site"]   # not the photo file name
 
 FAKE_SKIP = textwrap.dedent('''
     # Mimics the pipeline finding nothing new: exits 0 and writes no outputs.
@@ -151,3 +153,11 @@ def test_repeated_image_numbers_are_counted_separately(tmp_path):
                  "Cam,D,IMG_0001,20240101,08:00:00,deer\n"      # same photo, second species
                  "Cam,D,IMG_0001,20240305,14:10:00,coyote\n")   # counter restarted: a different photo
     assert len(image_ids(p)) == 2
+
+
+def test_camera_name_from_folder_name():
+    sys.path.insert(0, str(BACKLOG))
+    from runner import camera_name
+    assert camera_name("2020_04_30_Marshtrail") == "Marshtrail"
+    assert camera_name("2022_11_09_Marshtrail_missing_pics_use_compressed") == "Marshtrail"
+    assert camera_name("2023_03_22_MarshTrail") == "MarshTrail"
