@@ -96,36 +96,35 @@ def match_folders_to_sheets(folders, sheets, tolerance):
     return out
 
 
+def status_of(r) -> str:
+    if r["date"] is None and EXCLUDE_RE.search(r["folder"]):
+        return "excluded"
+    if r["folder_done"] or is_done(r["sheet"]):
+        return "processed"
+    if r["sheet"]:
+        return "in_progress"
+    return "unprocessed" if r["date"] else "undated"
+
+
 def classify(folder_rows, sheets_by_site, tolerance):
     """folder_rows: list of dicts with site, folder, photos, folder_done.
-    Adds date, status, sheet. Returns (rows, unmatched_sheet_count)."""
+    Adds date, sheet, status. Returns (rows, unmatched_sheet_count)."""
     by_site = defaultdict(list)
     for r in folder_rows:
         r["date"] = parse_date(r["folder"])
+        r["sheet"] = ""
         by_site[r["site"]].append(r)
 
     unmatched = 0
     for site, rows in by_site.items():
-        sheets = [(n, parse_sheet_date(n)) for n in sheets_by_site.get(site, [])]
-        sheets = [(n, d) for n, d in sheets if d is not None]
-        dated = [r for r in rows if r["date"] is not None]
+        sheets = [(n, d) for n in sheets_by_site.get(site, []) if (d := parse_sheet_date(n))]
+        dated = [r for r in rows if r["date"]]
         match = match_folders_to_sheets([(r["folder"], r["date"]) for r in dated], sheets, tolerance)
         unmatched += len(sheets) - len(match)
-        for i, r in enumerate(dated):
-            if i in match:
-                sheet_name = sheets[match[i]][0]
-                r["sheet"] = sheet_name
-                r["status"] = "processed" if (is_done(sheet_name) or r["folder_done"]) else "in_progress"
-            else:
-                r["sheet"] = ""
-                r["status"] = "processed" if r["folder_done"] else "unprocessed"
-        for r in rows:
-            if r["date"] is None:
-                r["sheet"] = ""
-                if EXCLUDE_RE.search(r["folder"]):
-                    r["status"] = "excluded"
-                else:
-                    r["status"] = "processed" if r["folder_done"] else "undated"
+        for fi, si in match.items():
+            dated[fi]["sheet"] = sheets[si][0]
+    for r in folder_rows:
+        r["status"] = status_of(r)
     return folder_rows, unmatched
 
 
@@ -278,17 +277,12 @@ def main():
         r["folder_id"] = folder_ids.get((r["site"], r["folder"]), "")
     sites = summarize(folders)
 
-    order = sorted(sites, key=str.lower)
     cols = ["folders", "photos", "processed", "in_progress", "unprocessed", "undated", "excluded"]
+    rows_out = [{"location": s, **sites[s]} for s in sorted(sites, key=str.lower)]
+    totals = {c: sum(r[c] for r in rows_out) for c in cols}
     print(f"\n{'location':<28}" + "".join(f"{c:>13}" for c in cols))
-    totals = dict.fromkeys(cols, 0)
-    rows_out = []
-    for s in order:
-        v = sites[s]
-        print(f"{s:<28}" + "".join(f"{v[c]:>13,}" for c in cols))
-        rows_out.append({"location": s, **v})
-        for c in cols:
-            totals[c] += v[c]
+    for r in rows_out:
+        print(f"{r['location']:<28}" + "".join(f"{r[c]:>13,}" for c in cols))
     print(f"{'TOTAL':<28}" + "".join(f"{totals[c]:>13,}" for c in cols))
 
     check = "OK" if totals["photos"] == total_photos else "MISMATCH"

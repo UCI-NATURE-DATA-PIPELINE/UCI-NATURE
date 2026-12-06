@@ -44,11 +44,16 @@ def safe_name(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", text).strip("_") or "folder"
 
 
-def count_rows(path: Path) -> int:
+def read_csv(path: Path) -> list[dict]:
+    """All rows of a CSV, or [] if the file does not exist."""
     if not path.exists():
-        return 0
+        return []
     with path.open(newline="", encoding="utf-8", errors="replace") as f:
-        return max(0, sum(1 for _ in csv.reader(f)) - 1)
+        return list(csv.DictReader(f))
+
+
+def field(row: dict, name: str) -> str:
+    return (row.get(name) or "").strip()
 
 
 IMAGE_KEY_FIELDS = ("CameraName", "DeploymentFolder", "Image#", "Date", "Time")
@@ -57,26 +62,12 @@ IMAGE_KEY_FIELDS = ("CameraName", "DeploymentFolder", "Image#", "Date", "Time")
 def image_ids(path: Path) -> set:
     """One key per photo. Image# alone is not unique: camera counters restart (IMG_0001 again
     after 9999, or in a new 100RECNX/101RECNX subfolder), so date and time are part of the key."""
-    if not path.exists():
-        return set()
-    with path.open(newline="", encoding="utf-8", errors="replace") as f:
-        return {
-            tuple((r.get(k) or "").strip() for k in IMAGE_KEY_FIELDS)
-            for r in csv.DictReader(f)
-            if (r.get("Image#") or "").strip()
-        }
+    return {tuple(field(r, k) for k in IMAGE_KEY_FIELDS) for r in read_csv(path) if field(r, "Image#")}
 
 
 def humans_dropped(metadata: Path) -> int:
     """Photos with a human and no animal (dropped from outputs when --exclude-humans is used)."""
-    if not metadata.exists():
-        return 0
-    with metadata.open(newline="", encoding="utf-8", errors="replace") as f:
-        return sum(
-            1 for r in csv.DictReader(f)
-            if (r.get("has_human") or "").strip() == "1"
-            and (r.get("has_animal") or "").strip() != "1"
-        )
+    return sum(1 for r in read_csv(metadata) if field(r, "has_human") == "1" and field(r, "has_animal") != "1")
 
 
 def cache_path(row: dict, args) -> Path:
@@ -126,11 +117,6 @@ def write_named_copy(src: Path, dest: Path, camera: str) -> None:
         w.writerows(rows)
 
 
-def expected_count(row: dict):
-    value = str(row.get("expected", "")).strip()
-    return int(value) if value.isdigit() else None
-
-
 def clear_previous_outputs(repo: Path) -> None:
     """Remove the last folder's results so they can never be copied as this folder's results
     (the pipeline leaves them in place when it finds nothing new to process)."""
@@ -152,7 +138,7 @@ def set_aside_staging(repo: Path, log) -> None:
         log.warning("staging was not empty, moved it to %s (delete it once you have checked it)", dest)
 
 
-def collect_outputs(row: dict, repo: Path, out_root: Path, args, log) -> None:
+def collect_outputs(row: dict, repo: Path, out_root: Path, args) -> None:
     """Copy this folder's results out of data/outputs and fill in the counts."""
     data_out = repo / "data" / "outputs"
     dest = out_root / safe_name(row["name"])
@@ -167,7 +153,7 @@ def collect_outputs(row: dict, repo: Path, out_root: Path, args, log) -> None:
         if (data_out / name).exists():
             shutil.copy2(data_out / name, dest / name)
 
-    indexed = count_rows(data_out / "manifest.csv")
+    indexed = len(read_csv(data_out / "manifest.csv"))
     if indexed == 0:
         raise RuntimeError("the pipeline processed no photos (empty folder, or downloads failed)")
     seen = set()
@@ -178,7 +164,7 @@ def collect_outputs(row: dict, repo: Path, out_root: Path, args, log) -> None:
             seen |= image_ids(csv_file)
     dropped = humans_dropped(data_out / "metadata.csv") if args.exclude_humans else 0
     accounted = len(seen) + dropped
-    expected = expected_count(row)
+    expected = int(row["expected"]) if str(row.get("expected", "")).strip().isdigit() else None
 
     row["photo_count"] = str(indexed)
     row["accounted"] = str(accounted)
@@ -221,7 +207,7 @@ def process(row: dict, args, repo: Path, state_path: Path, rows: list[dict], log
             result = subprocess.run(cmd, cwd=str(repo), env=env, stdout=lf, stderr=subprocess.STDOUT)
         if result.returncode != 0:
             raise RuntimeError(f"pipeline exited with code {result.returncode}")
-        collect_outputs(row, repo, Path(args.work_dir) / "outputs", args, log)
+        collect_outputs(row, repo, Path(args.work_dir) / "outputs", args)
         row["status"] = "done"
     except Exception as exc:  # noqa: BLE001  keep the loop alive, record the reason
         row["status"] = "failed"
