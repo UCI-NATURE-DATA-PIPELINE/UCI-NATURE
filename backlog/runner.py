@@ -31,7 +31,6 @@ DEFAULT_REPO = HERE.parent
 
 BURST_SECONDS = 300          # photos this close together are one burst
 MAX_PHOTOS = 1_000_000       # the pipeline stops at 500 photos per run unless this is raised
-STATUS_SUFFIX = "_NEEDS_REVIEW"  # students rename it to _DONE after review
 
 # Files copied out of data/outputs after each folder (the pipeline overwrites them).
 COPY_FILES = [

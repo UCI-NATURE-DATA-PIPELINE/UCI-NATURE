@@ -103,7 +103,6 @@ def test_named_copy_and_drive_limits(tmp_path):
     assert rows["Site_2024_01_01_Site"]["check"] == "ok"
     assert rows["Site_2024_02_01_Site"]["check"] == "MISSING 3/5 downloaded"   # fewer downloaded than indexed
     folder_out = tmp_path / "work" / "outputs" / "Site_2024_01_01_Site"
-    named = list(csv.DictReader(open(folder_out / "Site_2024_01_01_Site_NEEDS_REVIEW.csv")))
     assert [r["camera_location"] for r in named] == ["Site"]   # not the photo file name
 
 FAKE_SKIP = textwrap.dedent('''

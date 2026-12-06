@@ -47,6 +47,5 @@ Keep the computer awake while it runs (Mac: `caffeinate -i python backlog/runner
 
 ## Results
 
-- `backlog/outputs/<folder>/<folder>_NEEDS_REVIEW.csv`: the results for review. Rename to `_DONE` after review.
 - `backlog/state.csv`: status of every folder. `check` is `ok`, or `MISSING`/`MISMATCH` if photos were lost.
 - `backlog/logs/`: one log per folder, plus `runner.log`.
